@@ -1,17 +1,38 @@
-/*
-Note: These styles are temporary. They will be replaced before going live.
-*/
+@use './reset.scss';
 
-@import './reset.scss';
+@layer base {
+  :root {
+    color-scheme: dark;
+    --bg-canvas: #141519;
+    --bg-surface: #1e2028;
+    --bg-surface-elevated: #272a35;
+    --border-subtle: rgba(255, 255, 255, 0.14);
+    --text-primary: #f4f5f7;
+    --text-secondary: #b7bcc8;
+    --accent-primary: #7c4dff;
+    --accent-primary-hover: #8e63ff;
+    --accent-focus: #c4b5fd;
+    --danger-bg: #4c1d24;
+    --danger-border: #f87171;
+    --danger-text: #fecaca;
+    --drop-valid: rgba(34, 197, 94, 0.25);
+    --drop-invalid: rgba(239, 68, 68, 0.28);
+  }
 
-html, body {
-  height: 100%;
-  width: 100%;
-  padding: 0;
-  margin: 0;
-  font: 14px/1.3 Roboto,'Helvetica Neue',arial,helvetica,sans-serif;
-  overflow: hidden;
-  overscroll-behavior: none;
-  contain: strict;
+  html,
+  body,
+  #app {
+    height: 100%;
+    width: 100%;
+  }
+
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-size: 1rem;
+    line-height: 1.4;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
 }
-

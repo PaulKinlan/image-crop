@@ -1,5 +1,6 @@
+import { clampTransform } from '../../../../lib/cropMath';
+import { PointerTracker, type Pointer } from '../../../../lib/PointerTracker';
 import './styles.css';
-import { PointerTracker, Pointer } from '../../../../lib/PointerTracker';
 
 interface Point {
   clientX: number;
@@ -14,67 +15,53 @@ interface ApplyChangeOpts {
   originY?: number;
 }
 
-interface SetTransformOpts {
+export interface SetTransformOpts {
   scale?: number;
   x?: number;
   y?: number;
   /**
-   * Fire a 'change' event if values are different to current values
+   * Fire a 'change' event if values are different from current values
    */
   allowChangeEvent?: boolean;
 }
 
 function getDistance(a: Point, b?: Point): number {
   if (!b) return 0;
-  return Math.sqrt((b.clientX - a.clientX) ** 2 + (b.clientY - a.clientY) ** 2);
+  return Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY);
 }
 
 function getMidpoint(a: Point, b?: Point): Point {
   if (!b) return a;
-
   return {
     clientX: (a.clientX + b.clientX) / 2,
     clientY: (a.clientY + b.clientY) / 2,
   };
 }
 
-// I'd rather use DOMMatrix/DOMPoint here, but the browser support isn't good enough.
-// Given that, better to use something everything supports.
-let cachedSvg: SVGSVGElement;
-
-function getSVG(): SVGSVGElement {
-  return cachedSvg || (cachedSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'));
-}
-
-function createMatrix(): SVGMatrix {
-  return getSVG().createSVGMatrix();
-}
-
-function createPoint(): SVGPoint {
-  return getSVG().createSVGPoint();
-}
-
 export default class PinchZoom extends HTMLElement {
-  // The element that we'll transform.
-  // Ideally this would be shadow DOM, but we don't have the browser
-  // support yet.
-  private _positioningEl?: Element;
-  // Current transform.
-  private _transform: SVGMatrix = createMatrix();
+  private _positioningEl?: HTMLElement;
+  private _x = 0;
+  private _y = 0;
+  private _scale = 1;
+  private _minScale = 0.05;
+  private _maxScale = 50;
+  private _observer?: MutationObserver;
+  private _pointerTracker?: PointerTracker;
+  private _connected = false;
 
   constructor() {
     super();
+  }
 
-    // Watch for children changes.
-    // Note this won't fire for initial contents,
-    // so _stageElChange is also called in connectedCallback.
-    new MutationObserver(() => this._stageElChange())
-      .observe(this, { childList: true });
+  connectedCallback(): void {
+    if (this._connected) return;
+    this._connected = true;
 
-    // Watch for pointers
-    const pointerTracker: PointerTracker = new PointerTracker(this, {
-      start: (pointer, event) => {
-        // We only want to track 2 pointers at most
+    this._observer = new MutationObserver(() => this._stageElChange());
+    this._observer.observe(this, { childList: true });
+
+    const pointerTracker = new PointerTracker(this, {
+      start: (_pointer, event) => {
         if (pointerTracker.currentPointers.length === 2 || !this._positioningEl) return false;
         event.preventDefault();
         return true;
@@ -83,216 +70,235 @@ export default class PinchZoom extends HTMLElement {
         this._onPointerMove(previousPointers, pointerTracker.currentPointers);
       },
     });
+    this._pointerTracker = pointerTracker;
 
-    this.addEventListener('wheel', event => this._onWheel(event));
-  }
-
-  connectedCallback() {
+    this.addEventListener('wheel', this._onWheel, { passive: false });
     this._stageElChange();
   }
 
-  get x() {
-    return this._transform.e;
+  disconnectedCallback(): void {
+    this._connected = false;
+    this._observer?.disconnect();
+    this._observer = undefined;
+    this._pointerTracker?.destroy();
+    this._pointerTracker = undefined;
+    this.removeEventListener('wheel', this._onWheel);
   }
 
-  get y() {
-    return this._transform.f;
+  get x(): number {
+    return this._x;
   }
 
-  get scale() {
-    return this._transform.a;
+  get y(): number {
+    return this._y;
+  }
+
+  get scale(): number {
+    return this._scale;
+  }
+
+  get minScale(): number {
+    return this._minScale;
+  }
+
+  set minScale(value: number) {
+    if (Number.isFinite(value) && value > 0) {
+      this._minScale = value;
+    }
+  }
+
+  get maxScale(): number {
+    return this._maxScale;
+  }
+
+  set maxScale(value: number) {
+    if (Number.isFinite(value) && value > 0) {
+      this._maxScale = Math.max(this._minScale, value);
+    }
+  }
+
+  getContentOffset(): { x: number; y: number } {
+    if (!this._positioningEl) return { x: 0, y: 0 };
+    return {
+      x: this._positioningEl.offsetLeft,
+      y: this._positioningEl.offsetTop,
+    };
+  }
+
+  private _getContentSize(): { width: number; height: number } {
+    if (!this._positioningEl) return { width: 0, height: 0 };
+    const el = this._positioningEl;
+    if (el instanceof HTMLCanvasElement) {
+      return {
+        width: el.offsetWidth || el.width,
+        height: el.offsetHeight || el.height,
+      };
+    }
+    const rect = el.getBoundingClientRect();
+    return {
+      width: el.offsetWidth || (this._scale > 0 ? rect.width / this._scale : 0),
+      height: el.offsetHeight || (this._scale > 0 ? rect.height / this._scale : 0),
+    };
   }
 
   /**
-   * Update the stage with a given scale/x/y.
+   * Update the stage with a given scale/x/y, clamped safely within bounds.
    */
-  setTransform(opts: SetTransformOpts = {}) {
+  setTransform(opts: SetTransformOpts = {}): void {
     const {
-      scale = this.scale,
+      scale = this._scale,
+      x = this._x,
+      y = this._y,
       allowChangeEvent = false,
     } = opts;
 
-    let {
-      x = this.x,
-      y = this.y,
-    } = opts;
-
-    // If we don't have an element to position, just set the value as given.
-    // We'll check bounds later.
     if (!this._positioningEl) {
-      this._updateTransform(scale, x, y, allowChangeEvent);
+      const clampedScale = Math.min(this._maxScale, Math.max(this._minScale, scale));
+      this._updateTransform(clampedScale, x, y, allowChangeEvent);
       return;
     }
 
-    // Get current layout
     const thisBounds = this.getBoundingClientRect();
-    const positioningElBounds = this._positioningEl.getBoundingClientRect();
+    const contentSize = this._getContentSize();
+    const contentOffset = this.getContentOffset();
 
-    // Not displayed. May be disconnected or display:none.
-    // Just take the values, and we'll check bounds later.
-    if (!thisBounds.width || !thisBounds.height) {
-      this._updateTransform(scale, x, y, allowChangeEvent);
-      return;
-    }
+    const clamped = clampTransform(
+      { x, y, scale },
+      {
+        stageWidth: thisBounds.width || this.clientWidth,
+        stageHeight: thisBounds.height || this.clientHeight,
+        contentWidth: contentSize.width,
+        contentHeight: contentSize.height,
+        contentOffsetX: contentOffset.x,
+        contentOffsetY: contentOffset.y,
+        minScale: this._minScale,
+        maxScale: this._maxScale,
+      },
+    );
 
-    // Create points for _positioningEl.
-    let topLeft = createPoint();
-    topLeft.x = positioningElBounds.left - thisBounds.left;
-    topLeft.y = positioningElBounds.top - thisBounds.top;
-    let bottomRight = createPoint();
-    bottomRight.x = positioningElBounds.width + topLeft.x;
-    bottomRight.y = positioningElBounds.height + topLeft.y;
-
-    // Calculate the intended position of _positioningEl.
-    const matrix = createMatrix()
-      .translate(x, y)
-      .scale(scale)
-      // Undo current transform
-      .multiply(this._transform.inverse());
-
-    topLeft = topLeft.matrixTransform(matrix);
-    bottomRight = bottomRight.matrixTransform(matrix);
-
-    // Ensure _positioningEl can't move beyond out-of-bounds.
-    // Correct for x
-    if (topLeft.x > thisBounds.width) {
-      x += thisBounds.width - topLeft.x;
-    } else if (bottomRight.x < 0) {
-      x += -bottomRight.x;
-    }
-
-    // Correct for y
-    if (topLeft.y > thisBounds.height) {
-      y += thisBounds.height - topLeft.y;
-    } else if (bottomRight.y < 0) {
-      y += -bottomRight.y;
-    }
-
-    this._updateTransform(scale, x, y, allowChangeEvent);
+    this._updateTransform(clamped.scale, clamped.x, clamped.y, allowChangeEvent);
   }
 
-  /**
-   * Update transform values without checking bounds. This is only called in setTransform.
-   */
-  _updateTransform(scale: number, x: number, y: number, allowChangeEvent: boolean) {
-    // Return if there's no change
-    if (
-      scale === this.scale &&
-      x === this.x &&
-      y === this.y
-    ) return;
+  zoomBy(scaleDiff: number, originX?: number, originY?: number): void {
+    if (!Number.isFinite(scaleDiff) || scaleDiff <= 0) return;
+    const rect = this.getBoundingClientRect();
+    const width = rect.width || this.clientWidth;
+    const height = rect.height || this.clientHeight;
+    this._applyChange({
+      scaleDiff,
+      originX: originX ?? width / 2,
+      originY: originY ?? height / 2,
+    });
+  }
 
-    this._transform.e = x;
-    this._transform.f = y;
-    this._transform.d = this._transform.a = scale;
+  panBy(panX: number, panY: number): void {
+    this._applyChange({ panX, panY });
+  }
 
-    this.style.setProperty('--x', this.x + 'px');
-    this.style.setProperty('--y', this.y + 'px');
-    this.style.setProperty('--scale', this.scale + '');
+  private _updateTransform(
+    scale: number,
+    x: number,
+    y: number,
+    allowChangeEvent: boolean,
+  ): void {
+    if (scale === this._scale && x === this._x && y === this._y) return;
+
+    this._x = x;
+    this._y = y;
+    this._scale = scale;
+
+    this.style.setProperty('--x', `${this._x}px`);
+    this.style.setProperty('--y', `${this._y}px`);
+    this.style.setProperty('--scale', `${this._scale}`);
 
     if (allowChangeEvent) {
-      const event = new Event('change', { bubbles: true });
-      this.dispatchEvent(event);
+      this.dispatchEvent(new Event('change', { bubbles: true }));
     }
   }
 
-  /**
-   * Called when the direct children of this element change.
-   * Until we have have shadow dom support across the board, we
-   * require a single element to be the child of <pinch-zoom>, and
-   * that's the element we pan/scale.
-   */
-  private _stageElChange() {
+  private _stageElChange(): void {
     this._positioningEl = undefined;
 
     if (this.children.length === 0) {
-      console.warn('There should be at least one child in <pinch-zoom>.');
       return;
     }
 
-    this._positioningEl = this.children[0];
+    const first = this.children[0];
+    if (first instanceof HTMLElement) {
+      this._positioningEl = first;
+    }
 
     if (this.children.length > 1) {
       console.warn('<pinch-zoom> must not have more than one child.');
     }
 
-    // Do a bounds check
     this.setTransform();
   }
 
-  private _onWheel(event: WheelEvent) {
+  private _onWheel = (event: WheelEvent): void => {
     event.preventDefault();
 
     const thisRect = this.getBoundingClientRect();
     let { deltaY } = event;
     const { ctrlKey, deltaMode } = event;
 
-    if (deltaMode === 1) { // 1 is "lines", 0 is "pixels"
-      // Firefox uses "lines" for some types of mouse
+    if (deltaMode === 1) {
       deltaY *= 15;
+    } else if (deltaMode === 2) {
+      deltaY *= 300;
     }
 
-    // ctrlKey is true when pinch-zooming on a trackpad.
     const divisor = ctrlKey ? 100 : 300;
-    const scaleDiff = 1 - deltaY / divisor;
+    const scaleDiff = Math.exp(-deltaY / divisor);
 
     this._applyChange({
       scaleDiff,
       originX: event.clientX - thisRect.left,
       originY: event.clientY - thisRect.top,
     });
-  }
+  };
 
-  private _onPointerMove(previousPointers: Pointer[], currentPointers: Pointer[]) {
-    // Combine next points with previous points
+  private _onPointerMove(previousPointers: Pointer[], currentPointers: Pointer[]): void {
     const thisRect = this.getBoundingClientRect();
 
-    // For calculating panning movement
     const prevMidpoint = getMidpoint(previousPointers[0], previousPointers[1]);
     const newMidpoint = getMidpoint(currentPointers[0], currentPointers[1]);
 
-    // Midpoint within the element
     const originX = prevMidpoint.clientX - thisRect.left;
     const originY = prevMidpoint.clientY - thisRect.top;
 
-    // Calculate the desired change in scale
     const prevDistance = getDistance(previousPointers[0], previousPointers[1]);
     const newDistance = getDistance(currentPointers[0], currentPointers[1]);
-    const scaleDiff = prevDistance ? newDistance / prevDistance : 1;
+    const scaleDiff = prevDistance > 0 ? newDistance / prevDistance : 1;
 
     this._applyChange({
-      originX, originY, scaleDiff,
+      originX,
+      originY,
+      scaleDiff,
       panX: newMidpoint.clientX - prevMidpoint.clientX,
       panY: newMidpoint.clientY - prevMidpoint.clientY,
     });
   }
 
-  /** Transform the view & fire a change event */
-  private _applyChange(opts: ApplyChangeOpts = {}) {
-    const {
-      panX = 0, panY = 0,
-      originX = 0, originY = 0,
-      scaleDiff = 1,
-    } = opts;
+  private _applyChange(opts: ApplyChangeOpts = {}): void {
+    const { panX = 0, panY = 0, originX = 0, originY = 0, scaleDiff = 1 } = opts;
 
-    const matrix = createMatrix()
-      // Translate according to panning.
-      .translate(panX, panY)
-      // Scale about the origin.
-      .translate(originX, originY)
-      .scale(scaleDiff)
-      .translate(-originX, -originY)
-      // Apply current transform.
-      .multiply(this._transform);
+    const rawNextScale = this._scale * (Number.isFinite(scaleDiff) && scaleDiff > 0 ? scaleDiff : 1);
+    const clampedScale = Math.min(this._maxScale, Math.max(this._minScale, rawNextScale));
+    const effectiveScaleDiff = this._scale > 0 ? clampedScale / this._scale : 1;
 
-    // Convert the transform into basic translate & scale.
+    const nextX = originX - (originX - this._x) * effectiveScaleDiff + panX;
+    const nextY = originY - (originY - this._y) * effectiveScaleDiff + panY;
+
     this.setTransform({
-      scale: matrix.a,
-      x: matrix.e,
-      y: matrix.f,
+      scale: clampedScale,
+      x: nextX,
+      y: nextY,
       allowChangeEvent: true,
     });
   }
 }
 
-customElements.define('pinch-zoom', PinchZoom);
+if (!customElements.get('pinch-zoom')) {
+  customElements.define('pinch-zoom', PinchZoom);
+}

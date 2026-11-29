@@ -1,13 +1,22 @@
 pinch-zoom {
+  position: relative;
   display: block;
   overflow: hidden;
+  width: 100%;
+  height: 100%;
   touch-action: none;
   --scale: 1;
-  --x: 0;
-  --y: 0;
+  --x: 0px;
+  --y: 0px;
+}
+
+pinch-zoom:focus-visible {
+  outline: 2px solid var(--accent-focus, #a78bfa);
+  outline-offset: -2px;
 }
 
 pinch-zoom > * {
+  display: block;
   transform: translate(var(--x), var(--y)) scale(var(--scale));
   transform-origin: 0 0;
   will-change: transform;
