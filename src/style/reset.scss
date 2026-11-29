@@ -1,16 +1,23 @@
-/*
-Note: These styles are temporary. They will be replaced before going live.
-*/
+@layer reset {
+  :where(html, body) {
+    margin: 0;
+    padding: 0;
+  }
 
-button, a, img, input, select, textarea {
-  -webkit-tap-highlight-color: rgba(0,0,0,0);
-}
+  :where(button, input, select, textarea) {
+    font: inherit;
+    color: inherit;
+  }
 
-a, button, img, [inert], .inert {
-  user-select: none;
-  -webkit-user-select: none;
-  user-drag: none;
-  -webkit-user-drag: none;
-  touch-callout: none;
-  -webkit-touch-callout: none;
+  :where(button, a, img, input, select, textarea) {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  :where(button, [inert], .inert) {
+    user-select: none;
+  }
+
+  :where(img) {
+    -webkit-user-drag: none;
+  }
 }

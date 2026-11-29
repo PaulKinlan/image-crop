@@ -1,16 +1,20 @@
 {
-  "compileOnSave": false,
   "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "jsxImportSource": "preact",
     "strict": true,
-    "target": "es2017",
-    "module": "esnext",
-    "moduleResolution": "node",
-    "experimentalDecorators": true,
     "noUnusedLocals": true,
-    "sourceMap": true,
-    "jsx": "react",
-    "jsxFactory": "h",
-    "allowJs": false,
-    "baseUrl": "."
-  }
+    "noUnusedParameters": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": ["vite/client"]
+  },
+  "include": ["src", "tests", "vite.config.ts", "vitest.config.ts"]
 }

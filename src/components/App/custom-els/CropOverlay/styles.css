@@ -1,11 +1,30 @@
 crop-overlay {
   position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  right: 0;
+  inset: 0;
+  box-sizing: border-box;
   pointer-events: none;
   background-color: transparent;
-  border-color: rgba(0,0,0, 0.5);
+  border-color: rgba(10, 11, 14, 0.62);
   border-style: solid;
+  border-width: 0;
+}
+
+crop-overlay::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border: 2px solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+
+@media (forced-colors: active) {
+  crop-overlay {
+    border-color: transparent;
+  }
+
+  crop-overlay::after {
+    border-color: Highlight;
+    box-shadow: none;
+  }
 }

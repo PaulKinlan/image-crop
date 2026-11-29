@@ -1,11 +1,9 @@
-FROM mhart/alpine-node
+FROM node:22-alpine
 
-# Set the default working directory
-WORKDIR /usr/src
+WORKDIR /usr/src/app
 
-# Copy the relevant files to the working directory.
+COPY package.json package-lock.json ./
+RUN npm ci
+
 COPY . .
-RUN npm i
-
-# Build and export the app.
-RUN npm run build && mv build/ /public
+RUN npm run typecheck && npm run build && mv build/ /public
