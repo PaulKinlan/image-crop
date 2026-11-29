@@ -21,7 +21,7 @@ declare module 'preact' {
         onfiledroperror?: (event: FileDropErrorEvent) => void;
       };
       'crop-overlay': PreactJSX.HTMLAttributes<CropOverlay> & {
-        'aspect-ratio'?: number;
+        'aspect-ratio'?: string | number;
         oncropresize?: (
           event: CustomEvent<{ width: number; height: number; offsetX: number; offsetY: number }>,
         ) => void;

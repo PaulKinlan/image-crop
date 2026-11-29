@@ -140,6 +140,64 @@ export function exportCanvasToBlob(
   });
 }
 
+/**
+ * Detect whether the browser canvas encoder supports producing the given MIME type.
+ */
+export function supportsCanvasMimeType(mimeType: ExportFormat): boolean {
+  if (mimeType === 'image/png' || mimeType === 'image/jpeg' || mimeType === 'image/webp') {
+    return true;
+  }
+  if (typeof document === 'undefined') return false;
+  try {
+    const probe = document.createElement('canvas');
+    probe.width = 1;
+    probe.height = 1;
+    const dataUrl = probe.toDataURL(mimeType);
+    return typeof dataUrl === 'string' && dataUrl.startsWith(`data:${mimeType}`);
+  } catch {
+    return false;
+  }
+}
+
+export function getSupportedExportFormats(): ExportFormat[] {
+  const formats: ExportFormat[] = ['image/png', 'image/webp', 'image/jpeg'];
+  if (supportsCanvasMimeType('image/avif')) {
+    formats.push('image/avif');
+  }
+  return formats;
+}
+
+/**
+ * Copy a rendered image blob to the system clipboard, falling back to PNG
+ * when the browser Clipboard API rejects non-PNG image MIME types.
+ */
+export async function copyBlobToClipboard(
+  blob: Blob,
+  canvasForPngFallback?: HTMLCanvasElement,
+): Promise<string> {
+  if (
+    typeof navigator === 'undefined' ||
+    !navigator.clipboard ||
+    typeof navigator.clipboard.write !== 'function' ||
+    typeof ClipboardItem === 'undefined'
+  ) {
+    throw new Error('Clipboard image copying is not supported in this browser.');
+  }
+
+  const mime = blob.type || 'image/png';
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ [mime]: blob })]);
+    return mime;
+  } catch (err) {
+    if (mime !== 'image/png' && canvasForPngFallback) {
+      const pngBlob = await exportCanvasToBlob(canvasForPngFallback, 'image/png');
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })]);
+      return 'image/png';
+    }
+    throw err instanceof Error ? err : new Error('Failed to copy image to clipboard.');
+  }
+}
+
 export function triggerBlobDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
