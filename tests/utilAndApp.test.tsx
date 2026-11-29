@@ -1,7 +1,12 @@
 import { render } from 'preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/components/App';
-import { decodeImageFile, sniffMimeType } from '../src/lib/util';
+import {
+  decodeImageFile,
+  getSupportedExportFormats,
+  sniffMimeType,
+  supportsCanvasMimeType,
+} from '../src/lib/util';
 
 function makeMockBitmap(width = 800, height = 600): ImageBitmap {
   return {
@@ -30,6 +35,10 @@ describe('Image decoding & App workflow', () => {
 
     vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((cb, type) => {
       cb(new Blob(['fake-image-bytes'], { type: type ?? 'image/png' }));
+    });
+
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockImplementation(() => {
+      return 'data:image/png;base64,AAAA';
     });
   });
 
@@ -249,7 +258,7 @@ describe('Image decoding & App workflow', () => {
     expect(slowBitmap.close).toHaveBeenCalledTimes(1);
     expect(root.textContent).toContain('Source: 500 × 500 px');
 
-    // Keyboard zoom in / reset on stage
+    // Keyboard zoom in / reset on stage + arrow nudging of crop frame
     const zoomTextBefore = root.querySelector('[aria-label="Zoom percentage"]')?.textContent;
     pz.dispatchEvent(new KeyboardEvent('keydown', { key: '+', bubbles: true }));
     await vi.waitFor(() => {
@@ -257,11 +266,48 @@ describe('Image decoding & App workflow', () => {
         zoomTextBefore,
       );
     });
+
+    // Arrow nudge updates crop frame coordinates (1px and Shift+Arrow 10px)
+    const overlayEl = root.querySelector('crop-overlay') as unknown as { offsetX: number; offsetY: number };
+    const beforeFrameX = overlayEl.offsetX;
+    const beforeFrameY = overlayEl.offsetY;
+    pz.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    pz.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', shiftKey: true, bubbles: true }));
+    await vi.waitFor(() => {
+      expect(root.textContent).toContain(`Frame: (${beforeFrameX + 1}, ${beforeFrameY + 10})`);
+    });
+
     pz.dispatchEvent(new KeyboardEvent('keydown', { key: '0', bubbles: true }));
     await vi.waitFor(() => {
       expect(root.querySelector('[aria-label="Zoom percentage"]')?.textContent).toBe(
         zoomTextBefore,
       );
+    });
+
+    // Live estimated output byte size preview appears
+    await vi.waitFor(() => {
+      expect(root.querySelector('[aria-label="Estimated output size"]')?.textContent).toContain(
+        'Est: ~16 B',
+      );
+    });
+
+    // Copy to clipboard writes ClipboardItem
+    const clipboardWrite = vi.fn().mockResolvedValue(undefined);
+    class MockClipboardItem {
+      items: Record<string, Blob>;
+      constructor(items: Record<string, Blob>) {
+        this.items = items;
+      }
+    }
+    vi.stubGlobal('ClipboardItem', MockClipboardItem);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { write: clipboardWrite },
+      configurable: true,
+    });
+
+    (root.querySelector('#copy') as HTMLButtonElement).click();
+    await vi.waitFor(() => {
+      expect(clipboardWrite).toHaveBeenCalledTimes(1);
     });
 
     // Select JPEG export format and verify fillRect white backdrop runs
@@ -282,5 +328,20 @@ describe('Image decoding & App workflow', () => {
     });
     expect(downloadedName).toBe('fast-cropped.jpg');
     expect(fillRectSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('detects AVIF canvas encoding support dynamically', () => {
+    const toDataUrlSpy = vi
+      .spyOn(HTMLCanvasElement.prototype, 'toDataURL')
+      .mockImplementation((type) =>
+        type === 'image/avif' ? 'data:image/avif;base64,AAAA' : 'data:image/png;base64,AAAA',
+      );
+
+    expect(supportsCanvasMimeType('image/avif')).toBe(true);
+    expect(getSupportedExportFormats()).toContain('image/avif');
+
+    toDataUrlSpy.mockImplementation(() => 'data:image/png;base64,AAAA');
+    expect(supportsCanvasMimeType('image/avif')).toBe(false);
+    expect(getSupportedExportFormats()).not.toContain('image/avif');
   });
 });

@@ -52,6 +52,43 @@ describe('Custom Elements & PointerTracker', () => {
       expect(overlay.width).toBe(736);
       expect(overlay.height).toBe(414);
       expect(resizeHandler).toHaveBeenCalledTimes(1);
+
+      // Keyboard nudging via .crop-frame (1px and 10px with Shift)
+      const frame = overlay.querySelector('.crop-frame') as HTMLElement;
+      expect(frame).not.toBeNull();
+      const startX = overlay.offsetX;
+      const startY = overlay.offsetY;
+
+      frame.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      expect(overlay.offsetX).toBe(startX + 1);
+
+      frame.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', shiftKey: true, bubbles: true }));
+      expect(overlay.offsetY).toBe(startY + 10);
+
+      // Switching to 'free' unlocks aspect ratio while preserving custom frame dimensions
+      overlay.setAttribute('aspect-ratio', 'free');
+      expect(overlay.aspectRatio).toBeNull();
+      expect(overlay.width).toBe(736);
+      expect(overlay.height).toBe(414);
+
+      // Pointer drag on SE handle resizes freely
+      const seHandle = overlay.querySelector('[data-handle="se"]') as HTMLElement;
+      expect(seHandle).not.toBeNull();
+      seHandle.dispatchEvent(
+        new MouseEvent('pointerdown', { button: 0, clientX: 700, clientY: 500, bubbles: true }),
+      );
+      window.dispatchEvent(
+        new MouseEvent('pointermove', { clientX: 650, clientY: 460, bubbles: true }),
+      );
+      window.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }));
+      expect(overlay.width).toBe(686);
+      expect(overlay.height).toBe(374);
+
+      // Reset returns to centered preset dimensions
+      overlay.setAttribute('aspect-ratio', '1');
+      overlay.resetBox();
+      expect(overlay.width).toBe(536);
+      expect(overlay.offsetX).toBe(132);
     });
   });
 

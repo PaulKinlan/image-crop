@@ -2,21 +2,30 @@
 
 @layer base {
   :root {
-    color-scheme: dark;
-    --bg-canvas: #141519;
-    --bg-surface: #1e2028;
-    --bg-surface-elevated: #272a35;
-    --border-subtle: rgba(255, 255, 255, 0.14);
-    --text-primary: #f4f5f7;
-    --text-secondary: #b7bcc8;
-    --accent-primary: #7c4dff;
-    --accent-primary-hover: #8e63ff;
-    --accent-focus: #c4b5fd;
-    --danger-bg: #4c1d24;
-    --danger-border: #f87171;
-    --danger-text: #fecaca;
-    --drop-valid: rgba(34, 197, 94, 0.25);
-    --drop-invalid: rgba(239, 68, 68, 0.28);
+    color-scheme: light dark;
+    --bg-canvas: light-dark(#f4f5f8, #0e1015);
+    --bg-surface: light-dark(#ffffff, #171921);
+    --bg-surface-elevated: light-dark(#eef0f6, #222531);
+    --bg-surface-hover: light-dark(#e4e7f0, #2e3242);
+    --bg-overlay-card: light-dark(rgba(255, 255, 255, 0.94), rgba(23, 25, 33, 0.94));
+    --border-subtle: light-dark(rgba(15, 23, 42, 0.14), rgba(255, 255, 255, 0.14));
+    --border-hover: light-dark(rgba(15, 23, 42, 0.28), rgba(255, 255, 255, 0.28));
+    --text-primary: light-dark(#11131a, #f4f5f7);
+    --text-secondary: light-dark(#4b5263, #b7bcc8);
+    --accent-primary: light-dark(#5b35d5, #7c4dff);
+    --accent-primary-hover: light-dark(#4c28c4, #8e63ff);
+    --accent-contrast: #ffffff;
+    --accent-focus: light-dark(#4c28c4, #c4b5fd);
+    --danger-bg: light-dark(#fef2f2, #4c1d24);
+    --danger-border: light-dark(#dc2626, #f87171);
+    --danger-text: light-dark(#991b1b, #fecaca);
+    --drop-valid: light-dark(rgba(22, 163, 74, 0.16), rgba(34, 197, 94, 0.24));
+    --drop-valid-border: light-dark(#16a34a, #4ade80);
+    --drop-invalid: light-dark(rgba(220, 38, 38, 0.18), rgba(239, 68, 68, 0.28));
+    --drop-invalid-border: light-dark(#dc2626, #f87171);
+    --checker-cell: light-dark(rgba(15, 23, 42, 0.045), rgba(255, 255, 255, 0.035));
+    --crop-scrim: light-dark(rgba(15, 23, 42, 0.56), rgba(8, 9, 13, 0.68));
+    --shadow-elevated: light-dark(0 12px 32px rgba(15, 23, 42, 0.14), 0 12px 32px rgba(0, 0, 0, 0.45));
   }
 
   html,
